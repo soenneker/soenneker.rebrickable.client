@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -15,9 +16,15 @@ public sealed class RebrickableHttpClient : IRebrickableHttpClient
 {
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
-    private readonly string _cacheKey = $"{nameof(RebrickableHttpClient)}:{System.Guid.NewGuid():N}";
+    private static readonly string _prefix = nameof(RebrickableHttpClient) + ":" + System.Security.Cryptography.RandomNumberGenerator.GetHexString(16, lowercase: true);
+    private static long _nextId;
+    private readonly string _cacheKey = string.Create(_prefix.Length + 16, Interlocked.Increment(ref _nextId), static (buffer, id) =>
+    {
+        _prefix.AsSpan().CopyTo(buffer);
+        id.TryFormat(buffer[_prefix.Length..], out _, "x16");
+    });
 
-    private const string _prodBaseUrl = "https://rebrickable.com/";
+    private static readonly Uri _prodBaseAddress = new("https://rebrickable.com/");
 
     public RebrickableHttpClient(IHttpClientCache httpClientCache, IConfiguration config)
     {
@@ -27,16 +34,16 @@ public sealed class RebrickableHttpClient : IRebrickableHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(_cacheKey, (config: _config, baseUrl: _config["Rebrickable:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
+        return _httpClientCache.Get(_cacheKey, _config, static config =>
         {
-            var apiKey = state.config.GetStringStrict("Rebrickable:ApiKey");
+            var apiKey = config.GetStringStrict("Rebrickable:ApiKey");
 
             return new HttpClientOptions
             {
-                BaseAddress = new System.Uri(state.baseUrl),
+                BaseAddress = config["Rebrickable:ClientBaseUrl"] is { } url ? new Uri(url) : _prodBaseAddress,
                 DefaultRequestHeaders = new Dictionary<string, string>
                 {
-                    {"Authorization", $"key {apiKey}"},
+                    {"Authorization", "key " + apiKey},
                 }
             };
         }, cancellationToken);
