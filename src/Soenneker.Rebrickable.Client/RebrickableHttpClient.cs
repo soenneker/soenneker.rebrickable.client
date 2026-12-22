@@ -16,13 +16,7 @@ public sealed class RebrickableHttpClient : IRebrickableHttpClient
 {
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
-    private static readonly string _prefix = nameof(RebrickableHttpClient) + ":" + System.Security.Cryptography.RandomNumberGenerator.GetHexString(16, lowercase: true);
-    private static long _nextId;
-    private readonly string _cacheKey = string.Create(_prefix.Length + 16, Interlocked.Increment(ref _nextId), static (buffer, id) =>
-    {
-        _prefix.AsSpan().CopyTo(buffer);
-        id.TryFormat(buffer[_prefix.Length..], out _, "x16");
-    });
+    private readonly string _cacheKey = $"{nameof(RebrickableHttpClient)}:{System.Guid.NewGuid():N}";
 
     private static readonly Uri _prodBaseAddress = new("https://rebrickable.com/");
 
